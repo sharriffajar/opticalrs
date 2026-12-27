@@ -1,0 +1,17 @@
+[package]
+name = "opticalrs-capi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "C ABI layer (libbluray.so.2) for opticalrs"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+opticalrs-core.workspace = true
