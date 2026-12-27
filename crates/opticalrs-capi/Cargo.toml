@@ -11,6 +11,7 @@ categories.workspace = true
 description = "C ABI layer (libbluray.so.2) for opticalrs"
 
 [lib]
+name = "bluray"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]

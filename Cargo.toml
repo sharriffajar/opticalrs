@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/opticalrs", "crates/opticalrs-core", "crates/opticalrs-capi", "crates/opticalrs-diff-test"]
+members = ["crates/opticalrs", "crates/opticalrs-core", "crates/opticalrs-capi", "crates/opticalrs-diff-test", "crates/opticalrs-web"]
 
 [workspace.package]
 version = "0.1.0"

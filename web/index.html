@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>opticalrs - Optical Disc Inspector</title>
+  <style>
+    :root {
+      --bg: #070709;
+      --panel: #101116;
+      --border: #232632;
+      --text: #e6e8f0;
+      --muted: #8b90a0;
+      --accent: #38bdf8;
+      --ok: #34d399;
+      --err: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    header {
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    header h1 { margin: 0; font-size: 16px; color: var(--accent); letter-spacing: 0.04em; }
+    header span { color: var(--muted); font-size: 12px; }
+    main { max-width: 1120px; margin: 0 auto; padding: 24px; display: grid; gap: 16px; }
+    .controls {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+    select, input[type=file], button {
+      background: #171922;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 12px;
+      font: inherit;
+    }
+    button { cursor: pointer; border-color: var(--accent); color: var(--accent); }
+    button:hover { background: #1d2433; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+    }
+    .card h2 { margin: 0 0 10px; font-size: 13px; color: var(--accent); text-transform: uppercase; letter-spacing: 0.06em; }
+    pre {
+      margin: 0;
+      padding: 12px;
+      background: #0a0b0f;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: auto;
+      max-height: 360px;
+      white-space: pre-wrap;
+    }
+    .status-ok { color: var(--ok); }
+    .status-err { color: var(--err); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>opticalrs // Optical Disc Inspector</h1>
+    <span id="wasmStatus">loading opticalrs_web.wasm...</span>
+  </header>
+  <main>
+    <section class="controls">
+      <select id="mode">
+        <option value="1">Blu-ray MPLS (Playlist / STN / Chapters)</option>
+        <option value="2">Blu-ray CLPI (EP_map Seek Table)</option>
+        <option value="3">DVD IFO (VMG/VTS PGC Inspector)</option>
+        <option value="4">ISO9660 / UDF Descriptor</option>
+        <option value="5">M2TS Packet Stream Scan</option>
+      </select>
+      <input id="fileInput" type="file" />
+      <button id="inspectBtn" type="button">Inspect File</button>
+    </section>
+    <section class="grid">
+      <div class="card">
+        <h2>Summary</h2>
+        <pre id="summary">Select an MPLS, CLPI, IFO, ISO, or M2TS file to inspect locally in WebAssembly.</pre>
+      </div>
+      <div class="card">
+        <h2>Raw JSON Output</h2>
+        <pre id="rawJson">{}</pre>
+      </div>
+    </section>
+  </main>
+  <script>
+    let wasm = null;
+    const statusEl = document.getElementById('wasmStatus');
+    const summaryEl = document.getElementById('summary');
+    const rawJsonEl = document.getElementById('rawJson');
+
+    WebAssembly.instantiateStreaming(fetch('./opticalrs_web.wasm'), {})
+      .then(({ instance }) => {
+        wasm = instance.exports;
+        statusEl.textContent = 'WASM ready (zero-dep pure Rust)';
+        statusEl.className = 'status-ok';
+      })
+      .catch(err => {
+        statusEl.textContent = 'WASM load error: ' + err.message;
+        statusEl.className = 'status-err';
+      });
+
+    document.getElementById('inspectBtn').addEventListener('click', async () => {
+      if (!wasm) return;
+      const file = document.getElementById('fileInput').files[0];
+      if (!file) {
+        summaryEl.textContent = 'Please choose a file first.';
+        return;
+      }
+      const mode = parseInt(document.getElementById('mode').value, 10);
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const ptr = wasm.optical_alloc_input(bytes.length);
+      new Uint8Array(wasm.memory.buffer, ptr, bytes.length).set(bytes);
+      const outLen = wasm.optical_inspect(mode);
+      const outPtr = wasm.optical_output_ptr();
+      const text = new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, outPtr, outLen));
+      rawJsonEl.textContent = text;
+      try {
+        const obj = JSON.parse(text);
+        if (!obj.ok) {
+          summaryEl.textContent = 'Error: ' + obj.error;
+          return;
+        }
+        summaryEl.textContent = JSON.stringify(obj, null, 2);
+      } catch {
+        summaryEl.textContent = text;
+      }
+    });
+  </script>
+</body>
+</html>
