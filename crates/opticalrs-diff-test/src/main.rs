@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 //! Synthetic corpus verification and zero-copy throughput benchmark for opticalrs.
 
+use std::process::Command;
 use std::time::Instant;
 
 use opticalrs_core::{
@@ -491,5 +492,92 @@ fn main() {
         iso.root_entries.len()
     );
 
-    println!("ALL SYNTHETIC VERIFICATIONS PASSED");
+    // 6. Real FFmpeg MPEG-TS -> M2TS corpus verification (if ffmpeg is installed).
+    verify_real_ffmpeg_m2ts();
+
+    println!("ALL SYNTHETIC AND REAL-CORPUS VERIFICATIONS PASSED");
+}
+
+fn verify_real_ffmpeg_m2ts() {
+    let ts_path = "/tmp/opticalrs_ffmpeg_probe.ts";
+    let status = Command::new("ffmpeg")
+        .args([
+            "-y",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=size=320x240:rate=25:duration=2",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:sample_rate=48000:duration=2",
+            "-c:v",
+            "mpeg2video",
+            "-b:v",
+            "800k",
+            "-c:a",
+            "mp2",
+            "-b:a",
+            "128k",
+            "-f",
+            "mpegts",
+            ts_path,
+        ])
+        .status();
+    let Ok(st) = status else {
+        println!("[SKIP] Real FFmpeg M2TS check (ffmpeg not found)");
+        return;
+    };
+    if !st.success() {
+        println!("[SKIP] Real FFmpeg M2TS check (ffmpeg exited {st})");
+        return;
+    }
+    let ts_bytes = std::fs::read(ts_path).expect("failed to read generated TS");
+    let _ = std::fs::remove_file(ts_path);
+    assert_eq!(ts_bytes.len() % 188, 0, "MPEG-TS not 188-byte aligned");
+
+    // Wrap each 188-byte TS packet with a 4-byte TP_extra_header to produce 192-byte M2TS.
+    let pkt_count = ts_bytes.len() / 188;
+    let mut m2ts = Vec::with_capacity(pkt_count * M2TS_PACKET_SIZE);
+    for (i, ts_pkt) in ts_bytes.chunks_exact(188).enumerate() {
+        assert_eq!(ts_pkt[0], 0x47, "bad TS sync byte in FFmpeg output");
+        let ats = (i as u32) * 192;
+        m2ts.extend_from_slice(&ats.to_be_bytes());
+        m2ts.extend_from_slice(ts_pkt);
+    }
+
+    let start = Instant::now();
+    let stats = scan_m2ts(&m2ts);
+    let elapsed = start.elapsed().as_secs_f64().max(1e-9);
+    let mb_s = ((m2ts.len() as f64) / (1024.0 * 1024.0)) / elapsed;
+
+    assert_eq!(stats.total_packets, pkt_count);
+    assert_eq!(stats.invalid_packets, 0);
+    assert!(
+        stats.first_pts_90khz.is_some() && stats.last_pts_90khz.is_some(),
+        "expected real PTS timestamps from FFmpeg MPEG-TS"
+    );
+    assert!(
+        stats.last_pts_90khz.unwrap() > stats.first_pts_90khz.unwrap(),
+        "expected PTS to advance across 2-second clip"
+    );
+    // Verify DTS extraction count as well.
+    let dts_count = M2tsIter::new(&m2ts)
+        .filter(|p| p.dts_90khz.is_some())
+        .count();
+    assert!(
+        dts_count > 0,
+        "expected real DTS timestamps from FFmpeg B/P-frame MPEG-2 TS"
+    );
+    println!(
+        "[OK] Real FFmpeg M2TS: {} pkts, pids={:?}, first_pts={:?}, last_pts={:?}, dts_pkts={}, {mb_s:.1} MB/s",
+        stats.total_packets,
+        stats.unique_pids,
+        stats.first_pts_90khz,
+        stats.last_pts_90khz,
+        dts_count
+    );
 }

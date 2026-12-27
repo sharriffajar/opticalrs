@@ -1,5 +1,7 @@
 //! Zero-copy Blu-ray M2TS (192-byte BDAV MPEG-2 Transport Stream) packet iterator.
 
+use core::slice::ChunksExact;
+
 /// Size of a single M2TS packet (4-byte TP_extra_header + 188-byte TS packet).
 pub const M2TS_PACKET_SIZE: usize = 192;
 /// Size of a standard MPEG-2 TS packet.
@@ -40,7 +42,7 @@ pub struct M2tsPacket<'a> {
 
 impl<'a> M2tsPacket<'a> {
     /// Parse a single 192-byte M2TS packet without allocating.
-    #[inline]
+    #[inline(always)]
     pub fn parse(raw: &'a [u8]) -> Option<Self> {
         if raw.len() < M2TS_PACKET_SIZE {
             return None;
@@ -111,7 +113,7 @@ impl<'a> M2tsPacket<'a> {
 }
 
 /// Extract optional `(PTS, DTS)` in 90 kHz ticks from the start of a PES packet.
-#[inline]
+#[inline(always)]
 pub fn extract_pes_timestamps(pes: &[u8]) -> (Option<u64>, Option<u64>) {
     if pes.len() < 14 || pes[0] != 0x00 || pes[1] != 0x00 || pes[2] != 0x01 {
         return (None, None);
@@ -158,11 +160,11 @@ fn decode_pes_timestamp(b: &[u8]) -> Option<u64> {
 
 /// Zero-copy iterator over 192-byte M2TS packets in a byte slice.
 ///
-/// Invalid packets (missing `0x47` sync byte or truncated trailing bytes) are skipped
-/// after resynchronizing to the next valid 192-byte aligned `0x47` boundary.
+/// Uses `chunks_exact(192)` to eliminate per-packet slice bounds checks.
+/// Invalid packets (missing `0x47` sync byte) are counted and skipped.
 #[derive(Debug, Clone)]
 pub struct M2tsIter<'a> {
-    data: &'a [u8],
+    chunks: ChunksExact<'a, u8>,
     offset: usize,
     invalid_packets: usize,
 }
@@ -172,7 +174,7 @@ impl<'a> M2tsIter<'a> {
     #[inline]
     pub fn new(data: &'a [u8]) -> Self {
         Self {
-            data,
+            chunks: data.chunks_exact(M2TS_PACKET_SIZE),
             offset: 0,
             invalid_packets: 0,
         }
@@ -189,14 +191,20 @@ impl<'a> M2tsIter<'a> {
     pub fn invalid_packets(&self) -> usize {
         self.invalid_packets
     }
+
+    /// Trailing incomplete packet bytes left after iteration finishes.
+    #[inline(always)]
+    pub fn remainder(&self) -> &'a [u8] {
+        self.chunks.remainder()
+    }
 }
 
 impl<'a> Iterator for M2tsIter<'a> {
     type Item = M2tsPacket<'a>;
 
-    #[inline]
+    #[inline(always)]
     fn next(&mut self) -> Option<Self::Item> {
-        while let Some(chunk) = self.data.get(self.offset..self.offset + M2TS_PACKET_SIZE) {
+        for chunk in self.chunks.by_ref() {
             self.offset += M2TS_PACKET_SIZE;
             if let Some(pkt) = M2tsPacket::parse(chunk) {
                 return Some(pkt);

@@ -52,7 +52,11 @@ fn capi_null_safety_and_lifecycle() {
     let ev_name = bd_event_name(4);
     assert!(!ev_name.is_null());
     let name = unsafe { CStr::from_ptr(ev_name) }.to_str().unwrap();
-    assert_eq!(name, "BD_EVENT_TITLE");
+    assert_eq!(name, "ANGLE");
+    let ev_title = unsafe { CStr::from_ptr(bd_event_name(5)) }
+        .to_str()
+        .unwrap();
+    assert_eq!(ev_title, "TITLE");
 
     let bd = bd_init();
     assert!(!bd.is_null());
@@ -71,11 +75,11 @@ fn capi_null_safety_and_lifecycle() {
 }
 
 #[test]
-fn fuzz_5000_malformed_inputs_zero_panics() {
+fn fuzz_10000_malformed_inputs_zero_panics() {
     let mut rng = XorShift64(0xDEAD_BEEF_CAFE_BABE);
     let mut buf = vec![0u8; 4096];
 
-    for i in 0..5_000usize {
+    for i in 0..10_000usize {
         let len = (rng.next_u64() as usize) % 2048;
         let slice = &mut buf[..len];
         rng.fill(slice);

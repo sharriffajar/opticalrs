@@ -733,23 +733,41 @@ pub extern "C" fn bd_get_event(bd: *mut Bluray, event: *mut BdEvent) -> c_int {
 
 #[no_mangle]
 pub extern "C" fn bd_event_name(event: u32) -> *const c_char {
-    const NONE: &[u8] = b"BD_EVENT_NONE\0";
-    const ERROR: &[u8] = b"BD_EVENT_ERROR\0";
-    const TITLE: &[u8] = b"BD_EVENT_TITLE\0";
-    const PLAYLIST: &[u8] = b"BD_EVENT_PLAYLIST\0";
-    const PLAYITEM: &[u8] = b"BD_EVENT_PLAYITEM\0";
-    const CHAPTER: &[u8] = b"BD_EVENT_CHAPTER\0";
-    const EOF: &[u8] = b"BD_EVENT_END_OF_TITLE\0";
-    const UNKNOWN: &[u8] = b"BD_EVENT_UNKNOWN\0";
+    const NONE: &[u8] = b"NONE\0";
+    const ERROR: &[u8] = b"ERROR\0";
+    const READ_ERROR: &[u8] = b"READ_ERROR\0";
+    const ENCRYPTED: &[u8] = b"ENCRYPTED\0";
+    const ANGLE: &[u8] = b"ANGLE\0";
+    const TITLE: &[u8] = b"TITLE\0";
+    const PLAYLIST: &[u8] = b"PLAYLIST\0";
+    const PLAYITEM: &[u8] = b"PLAYITEM\0";
+    const CHAPTER: &[u8] = b"CHAPTER\0";
+    const PLAYMARK: &[u8] = b"PLAYMARK\0";
+    const END_OF_TITLE: &[u8] = b"END_OF_TITLE\0";
+    const AUDIO_STREAM: &[u8] = b"AUDIO_STREAM\0";
+    const IG_STREAM: &[u8] = b"IG_STREAM\0";
+    const PG_TEXTST_STREAM: &[u8] = b"PG_TEXTST_STREAM\0";
+    const PIP_PG_TEXTST_STREAM: &[u8] = b"PIP_PG_TEXTST_STREAM\0";
+    const SECONDARY_AUDIO_STREAM: &[u8] = b"SECONDARY_AUDIO_STREAM\0";
+    const UNKNOWN: &[u8] = b"UNKNOWN\0";
 
     match event {
         0 => NONE.as_ptr().cast(),
         1 => ERROR.as_ptr().cast(),
-        4 => TITLE.as_ptr().cast(),
+        2 => READ_ERROR.as_ptr().cast(),
+        3 => ENCRYPTED.as_ptr().cast(),
+        4 => ANGLE.as_ptr().cast(),
+        5 => TITLE.as_ptr().cast(),
         6 => PLAYLIST.as_ptr().cast(),
         7 => PLAYITEM.as_ptr().cast(),
         8 => CHAPTER.as_ptr().cast(),
-        10 => EOF.as_ptr().cast(),
+        9 => PLAYMARK.as_ptr().cast(),
+        10 => END_OF_TITLE.as_ptr().cast(),
+        11 => AUDIO_STREAM.as_ptr().cast(),
+        12 => IG_STREAM.as_ptr().cast(),
+        13 => PG_TEXTST_STREAM.as_ptr().cast(),
+        14 => PIP_PG_TEXTST_STREAM.as_ptr().cast(),
+        15 => SECONDARY_AUDIO_STREAM.as_ptr().cast(),
         _ => UNKNOWN.as_ptr().cast(),
     }
 }

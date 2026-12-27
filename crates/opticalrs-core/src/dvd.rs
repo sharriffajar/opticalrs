@@ -1,5 +1,7 @@
 //! DVD IFO (`DVDVIDEO-VMG` / `DVDVIDEO-VTS`) parser and 2048-byte MPEG-2 PS VOB scanner.
 
+use core::slice::ChunksExact;
+
 use crate::be::{read_be_u16, read_be_u32};
 use crate::error::{OpticalError, Result};
 
@@ -337,7 +339,7 @@ pub struct VobSector<'a> {
 
 impl<'a> VobSector<'a> {
     /// Parse a single 2048-byte MPEG-2 PS pack sector without allocating.
-    #[inline]
+    #[inline(always)]
     pub fn parse(sector_index: usize, raw: &'a [u8]) -> Option<Self> {
         if raw.len() < DVD_SECTOR_SIZE {
             return None;
@@ -393,8 +395,7 @@ fn decode_scr_base(b: &[u8]) -> u64 {
 /// Zero-copy iterator over 2048-byte MPEG-2 PS VOB sectors.
 #[derive(Debug, Clone)]
 pub struct VobIter<'a> {
-    data: &'a [u8],
-    offset: usize,
+    chunks: ChunksExact<'a, u8>,
     sector_index: usize,
     invalid_sectors: usize,
 }
@@ -404,8 +405,7 @@ impl<'a> VobIter<'a> {
     #[inline]
     pub fn new(data: &'a [u8]) -> Self {
         Self {
-            data,
-            offset: 0,
+            chunks: data.chunks_exact(DVD_SECTOR_SIZE),
             sector_index: 0,
             invalid_sectors: 0,
         }
@@ -421,11 +421,10 @@ impl<'a> VobIter<'a> {
 impl<'a> Iterator for VobIter<'a> {
     type Item = VobSector<'a>;
 
-    #[inline]
+    #[inline(always)]
     fn next(&mut self) -> Option<Self::Item> {
-        while let Some(chunk) = self.data.get(self.offset..self.offset + DVD_SECTOR_SIZE) {
+        for chunk in self.chunks.by_ref() {
             let idx = self.sector_index;
-            self.offset += DVD_SECTOR_SIZE;
             self.sector_index += 1;
             if let Some(sec) = VobSector::parse(idx, chunk) {
                 return Some(sec);

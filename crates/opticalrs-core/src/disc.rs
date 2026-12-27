@@ -31,8 +31,20 @@ impl BlurayDisc {
     /// Open a Blu-ray directory containing `BDMV/PLAYLIST/*.mpls`.
     pub fn open_dir(root: impl AsRef<Path>) -> Result<Self> {
         let root_path = root.as_ref().to_path_buf();
+        if !root_path.is_dir() {
+            return Err(OpticalError::Io(format!(
+                "disc path is not a directory: {}",
+                root_path.display()
+            )));
+        }
         let bdmv_dir = root_path.join("BDMV");
         let has_bdmv = bdmv_dir.is_dir();
+        if !has_bdmv {
+            return Err(OpticalError::Io(format!(
+                "missing BDMV directory under {}",
+                root_path.display()
+            )));
+        }
         let has_aacs = root_path.join("AACS").is_dir();
         let has_bdj = bdmv_dir.join("BDJO").is_dir();
 

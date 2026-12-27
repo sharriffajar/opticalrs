@@ -74,6 +74,7 @@ pub struct EpMap {
 
 impl EpMap {
     /// Find the closest seek point with `pts_45khz <= target_pts` via binary search.
+    #[inline]
     pub fn seek_pts_to_spn(&self, target_pts: u32) -> Option<EpMapPoint> {
         if self.points.is_empty() {
             return None;
@@ -86,6 +87,7 @@ impl EpMap {
     }
 
     /// Find the closest seek point with `spn <= target_spn` via binary search.
+    #[inline]
     pub fn spn_to_pts(&self, target_spn: u32) -> Option<EpMapPoint> {
         if self.points.is_empty() {
             return None;
